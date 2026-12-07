@@ -537,7 +537,7 @@
             const bossModalEl = document.getElementById('boss-reward-modal');
             if (bossModalEl) {
                 bossModalEl.classList.add('hidden');
-                bossModalEl.style.setProperty('display', 'none', 'important');
+                bossModalEl.style.display = 'none';
             }
 
             try { sfx.init(); } catch (e) {}
@@ -885,11 +885,14 @@
             const modal = document.getElementById('boss-reward-modal');
             if (modal) {
                 modal.classList.remove('hidden');
-                modal.style.display = 'flex';
+                modal.style.setProperty('display', 'flex', 'important');
                 modal.style.flexDirection = 'column';
                 modal.style.alignItems = 'center';
                 modal.style.justifyContent = 'center';
                 modal.style.zIndex = '99999';
+            } else {
+                // 모달 요소를 못 찾을 경우 게임이 멈추지 않도록 즉시 진행
+                state = 'PLAYING';
             }
         }
 
@@ -898,7 +901,7 @@
             const modal = document.getElementById('boss-reward-modal');
             if (modal) {
                 modal.classList.add('hidden');
-                modal.style.display = 'none';
+                modal.style.setProperty('display', 'none', 'important');
             }
             state = 'PLAYING';
             lastTime = performance.now();

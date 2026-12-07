@@ -329,7 +329,7 @@
                 </div>
 
                 <!-- 시작 / 게임오버 오버레이 -->
-                <div id="overlay" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center z-40">
+                <div id="overlay" style="display: flex;" class="absolute inset-0 bg-black/80 flex-col items-center justify-center p-6 text-center z-40">
                     <div class="text-4xl mb-2">🎫🎱⚔️</div>
                     <h1 id="overlay-title" class="text-2xl sm:text-3xl font-bold text-amber-400 mb-2">지하 던전 복권 탐험대</h1>
                     <p id="overlay-desc" class="text-xs sm:text-sm text-gray-300 mb-5 max-w-md leading-relaxed">
@@ -342,7 +342,7 @@
                         <div id="final-floor" class="text-2xl font-bold text-amber-300 my-1">지하 1층</div>
                         <div id="final-kills" class="text-xs text-emerald-400">처치한 몬스터: 0마리</div>
                     </div>
-                    <button onclick="startGame()" id="start-btn" class="pixel-btn bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 px-8 rounded text-lg">
+                    <button type="button" onclick="startGame()" id="start-btn" class="pixel-btn bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 px-8 rounded text-lg cursor-pointer">
                         던전 입장하기
                     </button>
                 </div>
@@ -527,7 +527,18 @@
          * ============================================================================
          */
         function startGame() {
-            sfx.init();
+            const overlayEl = document.getElementById('overlay');
+            if (overlayEl) {
+                overlayEl.classList.add('hidden');
+                overlayEl.style.display = 'none';
+            }
+            const bossModalEl = document.getElementById('boss-reward-modal');
+            if (bossModalEl) {
+                bossModalEl.classList.add('hidden');
+                bossModalEl.style.display = 'none';
+            }
+
+            try { sfx.init(); } catch (e) {}
             state = 'PLAYING';
             floor = 1;
             gold = 150;
@@ -544,6 +555,7 @@
             projectiles = [];
             effects = [];
 
+            resizeCanvas();
             resetScratchUI();
             renderLottoGrid();
 
@@ -555,8 +567,6 @@
             setupFloor(floor);
             updateHUD();
 
-            document.getElementById('overlay').classList.add('hidden');
-            document.getElementById('boss-reward-modal').classList.add('hidden');
             showBanner(`지하 ${floor}층 탐험 시작! 복권으로 동료를 모으세요!`);
             lastTime = performance.now();
         }
@@ -1559,7 +1569,9 @@
             document.getElementById('final-floor').innerText = `지하 ${floor}층`;
             document.getElementById('final-kills').innerText = `처치한 몬스터: ${kills}마리`;
             document.getElementById('start-btn').innerText = '다시 도전하기';
-            document.getElementById('overlay').classList.remove('hidden');
+            const overlayEl = document.getElementById('overlay');
+            overlayEl.classList.remove('hidden');
+            overlayEl.style.display = 'flex';
         }
 
         /**

@@ -1,0 +1,1871 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>지하 던전 복권 탐험대</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @font-face {
+            font-family: 'DungGeunMo';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        body {
+            font-family: 'DungGeunMo', monospace;
+            background-color: #1a161d;
+            color: #f3f4f6;
+            user-select: none;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        canvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* 레트로 픽셀 프레임 */
+        .pixel-frame {
+            border: 4px solid #3c3242;
+            box-shadow: inset 0 0 0 3px #1e1822, 0 6px 0 #0e0b10;
+            background-color: #28212d;
+        }
+
+        /* 복권 가판대 창 */
+        .lottery-booth {
+            border: 3px solid #161218;
+            box-shadow: inset 0 4px 12px rgba(0,0,0,0.85);
+            background: linear-gradient(180deg, #2b2333 0%, #19141f 100%);
+        }
+
+        .pixel-btn {
+            border: 3px solid #120e14;
+            box-shadow: inset -2px -2px 0 rgba(0,0,0,0.4), inset 2px 2px 0 rgba(255,255,255,0.2);
+            transition: transform 0.05s;
+        }
+        .pixel-btn:active:not(:disabled) {
+            transform: translateY(2px);
+        }
+        .pixel-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* 인벤토리 슬롯 도트 스타일 */
+        .inv-slot {
+            border: 3px solid #18131c;
+            background-color: #1f1924;
+            box-shadow: inset 0 0 0 2px #362c3d;
+        }
+        .inv-slot.deployed {
+            border-color: #22c55e;
+            box-shadow: inset 0 0 0 2px #15803d, 0 0 8px rgba(34, 197, 94, 0.4);
+            background-color: #172a21;
+        }
+
+        /* 인벤토리 가로 스크롤바 커스텀 */
+        .inv-scroll::-webkit-scrollbar {
+            height: 6px;
+        }
+        .inv-scroll::-webkit-scrollbar-track {
+            background: #141017;
+            border-radius: 3px;
+        }
+        .inv-scroll::-webkit-scrollbar-thumb {
+            background: #4a3e52;
+            border-radius: 3px;
+        }
+        .inv-scroll::-webkit-scrollbar-thumb:hover {
+            background: #6b5a78;
+        }
+
+        /* 숫자 로또 볼 스타일 */
+        .lotto-ball {
+            border: 2px solid #120e14;
+            box-shadow: inset -1px -1px 0 rgba(0,0,0,0.5), inset 1px 1px 0 rgba(255,255,255,0.25);
+        }
+        .lotto-ball.selected {
+            background-color: #f59e0b;
+            color: #000;
+            border-color: #fef08a;
+            font-weight: bold;
+        }
+        .lotto-ball.matched {
+            background-color: #10b981;
+            color: #000;
+            border-color: #a7f3d0;
+            box-shadow: 0 0 8px #10b981;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex items-center justify-center p-1.5 sm:p-3 bg-[#110d14]">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div class="w-full max-w-[1440px] h-full flex flex-col lg:flex-row gap-2.5">
+
+        <!-- ================= 좌측: 실제 복권 소환 가판대 (즉석복권 & 숫자 로또) ================= -->
+        <aside class="w-full lg:w-[300px] shrink-0 pixel-frame rounded-lg p-2.5 flex flex-col justify-between bg-[#312836] relative">
+            
+            <!-- 상단 재화 & 출전 인원 표시 -->
+            <div>
+                <div class="flex items-center justify-between bg-[#1e1822] px-2.5 py-1.5 rounded border-2 border-[#4a3e52] mb-2">
+                    <div class="flex items-center gap-1.5 text-amber-300 text-sm">
+                        <span>🪙</span>
+                        <span id="gold-display" class="font-bold text-base">120</span>
+                    </div>
+                    <div class="text-xs text-gray-300">
+                        출전: <span id="deployed-count" class="text-emerald-400 font-bold">0</span>/5
+                    </div>
+                    <button id="sound-btn" class="text-xs bg-[#312836] px-2 py-0.5 rounded border border-gray-600">🔊</button>
+                </div>
+
+                <!-- 복권 종류 선택 탭 (즉석 복권 / 숫자 로또) -->
+                <div class="grid grid-cols-2 gap-1.5 mb-2">
+                    <button id="tab-scratch" onclick="switchLotteryMode('scratch')" class="pixel-btn bg-amber-500 text-black font-bold py-1.5 rounded text-xs">
+                        🎫 즉석 복권 (15🪙)
+                    </button>
+                    <button id="tab-lotto" onclick="switchLotteryMode('lotto')" class="pixel-btn bg-[#1e1822] text-gray-300 font-bold py-1.5 rounded text-xs">
+                        🎱 숫자 로또 (25🪙)
+                    </button>
+                </div>
+
+                <!-- 모드 1: 즉석 긁는 복권 (Scratch Ticket) -->
+                <div id="panel-scratch" class="lottery-booth rounded-lg p-2.5 flex flex-col items-center justify-between h-48 relative">
+                    <div class="w-full flex justify-between items-center text-[10px] text-amber-200/80">
+                        <span>동일 그림 3개 일치 시 당첨!</span>
+                        <span id="scratch-status" class="text-gray-400">미구매</span>
+                    </div>
+
+                    <!-- 스크래치 복권 용지 + 캔버스 오버레이 -->
+                    <div class="relative w-full h-24 my-1 bg-[#fef3c7] border-2 border-[#b45309] rounded overflow-hidden shadow-inner flex items-center justify-around px-2">
+                        <!-- 밑에 깔린 당첨 결과 심볼 3칸 -->
+                        <div id="scratch-slots" class="w-full grid grid-cols-3 gap-1.5 text-center text-amber-950 font-bold">
+                            <div class="bg-amber-200/80 border border-amber-400 rounded py-2 flex flex-col items-center">
+                                <span class="text-2xl">❓</span>
+                                <span class="text-[9px]">대기</span>
+                            </div>
+                            <div class="bg-amber-200/80 border border-amber-400 rounded py-2 flex flex-col items-center">
+                                <span class="text-2xl">❓</span>
+                                <span class="text-[9px]">대기</span>
+                            </div>
+                            <div class="bg-amber-200/80 border border-amber-400 rounded py-2 flex flex-col items-center">
+                                <span class="text-2xl">❓</span>
+                                <span class="text-[9px]">대기</span>
+                            </div>
+                        </div>
+
+                        <!-- 긁어내는 은박지 캔버스 -->
+                        <canvas id="scratchCanvas" class="hidden absolute inset-0 w-full h-full cursor-crosshair touch-none z-10"></canvas>
+                    </div>
+
+                    <div class="w-full grid grid-cols-3 gap-1.5">
+                        <button id="buy-scratch-btn" onclick="buyScratchTicket()" class="col-span-2 pixel-btn bg-amber-500 hover:bg-amber-400 text-black font-bold py-1.5 rounded text-xs">
+                            🎫 즉석복권 구매 (15🪙)
+                        </button>
+                        <button id="reveal-scratch-btn" onclick="revealScratchInstantly()" disabled class="pixel-btn bg-slate-700 text-white font-bold py-1.5 rounded text-[11px]">
+                            한번에 긁기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 모드 2: 숫자 추첨 로또 (1~15 중 3개 선택) -->
+                <div id="panel-lotto" class="hidden lottery-booth rounded-lg p-2.5 flex flex-col justify-between h-48">
+                    <div class="flex justify-between items-center text-[10px] text-sky-300">
+                        <span>번호 3개 선택 (<span id="lotto-picked-cnt">0</span>/3)</span>
+                        <button onclick="autoPickLotto()" class="bg-sky-900/80 hover:bg-sky-800 border border-sky-500/50 px-1.5 py-0.5 rounded text-[10px] text-white">🎲 자동선택</button>
+                    </div>
+
+                    <!-- 1~15 숫자 그리드 -->
+                    <div id="lotto-grid" class="grid grid-cols-5 gap-1 my-1">
+                        <!-- JS 동적 생성 -->
+                    </div>
+
+                    <div class="flex items-center justify-between text-[10px] bg-black/50 px-2 py-0.5 rounded border border-slate-700">
+                        <span class="text-gray-400">추첨 번호:</span>
+                        <div id="lotto-drawn-balls" class="flex gap-1.5 font-bold text-amber-300">
+                            <span>[?]</span><span>[?]</span><span>[?]</span>
+                        </div>
+                    </div>
+
+                    <button onclick="drawLottoTicket()" class="w-full pixel-btn bg-sky-500 hover:bg-sky-400 text-black font-bold py-1.5 rounded text-xs mt-1">
+                        🎱 로또 응모 및 추첨 (25🪙)
+                    </button>
+                </div>
+
+                <!-- 당첨 결과 안내 메시지 -->
+                <div id="slot-result-msg" class="mt-2 bg-[#161218] border border-[#4a3e52] rounded px-2 py-1.5 text-center text-xs text-amber-200 min-h-[28px] flex items-center justify-center">
+                    복권을 선택해 희귀 영웅을 뽑아보세요!
+                </div>
+            </div>
+
+            <!-- 하단 전술 아이템 & 강화 버튼 -->
+            <div class="mt-2 pt-2 border-t-2 border-[#4a3e52]">
+                <div class="text-[11px] text-gray-400 mb-1">전술 지원 & 무기 강화</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="usePotion()" class="pixel-btn bg-emerald-800 hover:bg-emerald-700 p-1.5 rounded flex flex-col items-center">
+                        <span class="text-sm">🧪</span>
+                        <span class="text-[10px] text-emerald-200">전체회복</span>
+                        <span class="text-[10px] text-amber-300 font-bold">35🪙</span>
+                    </button>
+                    <button onclick="useBomb()" class="pixel-btn bg-rose-900 hover:bg-rose-800 p-1.5 rounded flex flex-col items-center">
+                        <span class="text-sm">🧨</span>
+                        <span class="text-[10px] text-rose-200">지하폭격</span>
+                        <span class="text-[10px] text-amber-300 font-bold">50🪙</span>
+                    </button>
+                    <button onclick="upgradeUnits()" class="pixel-btn bg-sky-900 hover:bg-sky-800 p-1.5 rounded flex flex-col items-center">
+                        <span class="text-sm">⚒️</span>
+                        <span class="text-[10px] text-sky-200">강화 Lv.<span id="weapon-lv">1</span></span>
+                        <span class="text-[10px] text-amber-300 font-bold"><span id="upg-cost">60</span>🪙</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ================= 우측: 메인 지하 전투 화면 + 하단 30칸 인벤토리 ================= -->
+        <main class="flex-1 pixel-frame rounded-lg flex flex-col overflow-hidden relative bg-[#1c1a21]">
+            
+            <!-- 상단 층수 트래커 & 도감 토글 버튼 바 -->
+            <header class="bg-[#231c29] border-b-4 border-[#3c3242] px-3 py-1.5 flex items-center justify-between gap-2 z-20">
+                <div id="zone-badge" class="text-xs sm:text-sm text-amber-300 font-bold truncate">
+                    지하 1구역: 이끼 낀 지하 입구
+                </div>
+
+                <!-- 중앙 층수 게이지 -->
+                <div id="floor-tracker" class="flex items-center gap-1 bg-[#141017] px-2.5 py-1 rounded border-2 border-[#4a3e52]">
+                    <!-- JS 동적 생성 -->
+                </div>
+
+                <!-- 우측 배속 & 접이식 도감 버튼 -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="toggleSpeed()" id="speed-btn" class="pixel-btn bg-[#312836] hover:bg-[#3f3446] text-white px-2.5 py-1 rounded text-xs font-bold">
+                        ▶ x1
+                    </button>
+                    <button onclick="toggleInfoDrawer()" id="drawer-toggle-btn" class="pixel-btn bg-amber-600 hover:bg-amber-500 text-black px-2.5 py-1 rounded text-xs font-bold">
+                        📜 도감/확률
+                    </button>
+                </div>
+            </header>
+
+            <!-- 중앙 횡스크롤 도트 전투 캔버스 영역 -->
+            <div class="relative flex-1 w-full overflow-hidden" id="canvas-wrap">
+                <canvas id="battleCanvas" class="w-full h-full block"></canvas>
+
+                <!-- 층 돌파 / 이벤트 배너 -->
+                <div id="floor-banner" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 bg-black/85 border-2 border-amber-400 text-amber-300 px-4 py-1.5 rounded text-sm sm:text-base font-bold opacity-0 transition-opacity duration-300 whitespace-nowrap z-20">
+                    지하 1층 진입!
+                </div>
+
+                <!-- 우측 접이식 도감 & 복권 확률 정보 드로어 -->
+                <div id="info-drawer" class="hidden absolute top-0 right-0 bottom-0 w-72 sm:w-80 bg-[#1e1824]/95 border-l-4 border-[#4a3e52] p-3 overflow-y-auto z-30 shadow-2xl">
+                    <div class="flex items-center justify-between border-b-2 border-[#3c3242] pb-2 mb-2.5">
+                        <h3 class="text-sm font-bold text-amber-300">📜 탐험대 도감 & 복권 확률</h3>
+                        <button onclick="toggleInfoDrawer()" class="text-xs bg-rose-900 hover:bg-rose-800 text-white px-2 py-0.5 rounded border border-black">닫기 ✕</button>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div class="bg-[#141017] p-2 rounded border border-[#3c3242]">
+                            <div class="text-amber-300 font-bold mb-1">🎫 즉석 복권 (15🪙) 확률</div>
+                            <ul class="space-y-0.5 text-[11px] text-gray-300">
+                                <li>• <span class="text-yellow-300 font-bold">★★ 2성 정예 영웅</span>: 6%</li>
+                                <li>• <span class="text-emerald-300 font-bold">★ 1성 일반 영웅</span>: 22%</li>
+                                <li>• <span class="text-amber-200">소액 골드 (12~25🪙)</span>: 34%</li>
+                                <li>• <span class="text-gray-400">꽝 (미당첨)</span>: 38%</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-[#141017] p-2 rounded border border-[#3c3242]">
+                            <div class="text-sky-300 font-bold mb-1">🎱 숫자 로또 (25🪙) 당첨 기준</div>
+                            <ul class="space-y-0.5 text-[11px] text-gray-300">
+                                <li>• <span class="text-rose-400 font-bold">3개 일치 (1등)</span>: ★★★ 전설 영웅 + 150🪙</li>
+                                <li>• <span class="text-sky-300 font-bold">2개 일치 (2등)</span>: ★ 정예 영웅 + 25🪙</li>
+                                <li>• <span class="text-emerald-300">1개 일치 (3등)</span>: 15🪙 부분 환급</li>
+                                <li>• <span class="text-gray-400">0개 일치</span>: 꽝</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-[#141017] p-2 rounded border border-[#3c3242]">
+                            <div class="text-emerald-300 font-bold mb-1">⚔️ 영웅 병종 안내</div>
+                            <ul class="space-y-1 text-[11px] text-gray-300">
+                                <li>🗡️ <b>검사</b>: 전방 다수 적 동시 베기</li>
+                                <li>🏹 <b>궁수</b>: 긴 사거리의 빠른 원거리 사격</li>
+                                <li>🛡️ <b>방패병</b>: 전방 광역 밀쳐내기 탱커</li>
+                                <li>🧙 <b>마법사</b>: 범위 폭발 마법 공격</li>
+                                <li>🐴 <b>기병</b>: 빠른 돌진과 전방 광역 돌파</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 보스 격파 보상 선택 모달 (5층, 10층, 15층...) -->
+                <div id="boss-reward-modal" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-35">
+                    <div class="text-3xl mb-1">👑🎁</div>
+                    <h2 class="text-xl sm:text-2xl font-bold text-amber-400 mb-1">보스 토벌 성공! 전리품 선택</h2>
+                    <p class="text-xs sm:text-sm text-gray-300 mb-4">심연의 수호자를 쓰러뜨렸습니다. 두 가지 보상 중 하나를 선택하세요!</p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
+                        <!-- 선택지 1: 슈퍼 복권 1개 -->
+                        <button onclick="selectBossReward('super_lottery')" class="pixel-btn bg-gradient-to-b from-amber-500 to-amber-700 hover:brightness-110 text-black p-3.5 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-yellow-200">
+                            <span class="text-3xl">🎫✨</span>
+                            <span class="font-bold text-base text-black">슈퍼 복권 1장 획득</span>
+                            <span class="text-xs text-amber-950 font-bold bg-yellow-200/80 px-2 py-0.5 rounded">꽝 없음! ★★~★★★ 영웅 확정</span>
+                            <span class="text-[11px] text-black/90 leading-snug mt-0.5">
+                                보스 전용 황금 스크래치 복권을 즉시 지급받습니다. 대박 골드 및 최고 등급 영웅 노리기!
+                            </span>
+                        </button>
+
+                        <!-- 선택지 2: 전군 영구 각성 & 완전 회복 -->
+                        <button onclick="selectBossReward('army_blessing')" class="pixel-btn bg-gradient-to-b from-emerald-700 to-teal-900 hover:brightness-110 text-white p-3.5 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-emerald-300">
+                            <span class="text-3xl">⚔️💖</span>
+                            <span class="font-bold text-base text-emerald-200">전군 각성 & 완전 회복</span>
+                            <span class="text-xs text-emerald-950 font-bold bg-emerald-300 px-2 py-0.5 rounded">체력 100% 회복 + 영구 스탯 UP</span>
+                            <span class="text-[11px] text-gray-200 leading-snug mt-0.5">
+                                보유한 모든 영웅의 체력을 100% 회복하고 최대 체력 +25% 및 무기 강화 +1을 즉시 부여합니다.
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 시작 / 게임오버 오버레이 -->
+                <div id="overlay" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center z-40">
+                    <div class="text-4xl mb-2">🎫🎱⚔️</div>
+                    <h1 id="overlay-title" class="text-2xl sm:text-3xl font-bold text-amber-400 mb-2">지하 던전 복권 탐험대</h1>
+                    <p id="overlay-desc" class="text-xs sm:text-sm text-gray-300 mb-5 max-w-md leading-relaxed">
+                        <b>즉석 복권</b>을 긁거나 <b>숫자 로또</b>를 맞춰 희귀한 영웅을 영입하세요!<br>
+                        영웅 한 명 한 명이 매우 귀중합니다. 체력을 철저히 관리하고<br>
+                        최정예 5인을 편성해 험난한 지하 심연으로 내려가세요!
+                    </p>
+                    <div id="result-box" class="hidden bg-[#231c29] border-2 border-amber-500/50 rounded p-3 mb-4 w-64">
+                        <div class="text-xs text-gray-400">최종 도달 지하 층수</div>
+                        <div id="final-floor" class="text-2xl font-bold text-amber-300 my-1">지하 1층</div>
+                        <div id="final-kills" class="text-xs text-emerald-400">처치한 몬스터: 0마리</div>
+                    </div>
+                    <button onclick="startGame()" id="start-btn" class="pixel-btn bg-amber-500 hover:bg-amber-400 text-black font-bold py-3 px-8 rounded text-lg">
+                        던전 입장하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- ================= 하단: 영웅 인벤토리 & 5인 편성 / 합성 패널 ================= -->
+            <section class="bg-[#231c29] border-t-4 border-[#3c3242] p-2 sm:p-2.5 flex flex-col gap-2 z-20">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-amber-300">🎒 영웅 인벤토리 (<span id="inv-count">0</span>/30)</span>
+                        <span class="text-[11px] text-gray-400 hidden sm:inline">• 카드를 클릭해 출전/대기 전환 (체력 유지 · 최대 5명)</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="mergeAllAvailable()" id="merge-btn" disabled class="pixel-btn bg-amber-500 hover:bg-amber-400 text-black font-bold px-3 py-1 rounded text-xs flex items-center gap-1">
+                            <span>✨ 3성 합성</span>
+                            <span id="merge-badge" class="hidden bg-rose-600 text-white px-1.5 rounded-full text-[10px]">!</span>
+                        </button>
+                        <button onclick="autoDeployBest()" class="pixel-btn bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded text-xs">
+                            ⚡ 최강 5인 자동편성
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 30칸 가로 스크롤 인벤토리 컨테이너 -->
+                <div id="inventory-grid" class="inv-scroll flex items-center gap-1.5 overflow-x-auto pb-1.5">
+                    <!-- JS 동적 생성 -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 레트로 8비트 효과음 (Web Audio API)
+         * ============================================================================
+         */
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            tone(freq, type, dur, vol = 0.08, slide = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + dur);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.005, this.ctx.currentTime + dur);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + dur);
+                } catch (e) {}
+            }
+            crack() {
+                this.tone(580, 'square', 0.04, 0.08, 220);
+                setTimeout(() => this.tone(420, 'triangle', 0.06, 0.09, 150), 45);
+            }
+            win() {
+                this.tone(523, 'triangle', 0.1, 0.12);
+                setTimeout(() => this.tone(659, 'triangle', 0.1, 0.12), 90);
+                setTimeout(() => this.tone(784, 'triangle', 0.2, 0.15), 180);
+            }
+            select() { this.tone(480, 'square', 0.05, 0.06); }
+            slash() { this.tone(240, 'sawtooth', 0.08, 0.05, 90); }
+            shoot() { this.tone(620, 'square', 0.06, 0.04, 300); }
+            magic() { this.tone(450, 'sine', 0.14, 0.07, 880); }
+            boom() { this.tone(110, 'sawtooth', 0.35, 0.14, 30); }
+        }
+        const sfx = new RetroAudio();
+
+        document.getElementById('sound-btn').addEventListener('click', () => {
+            sfx.init();
+            sfx.muted = !sfx.muted;
+            document.getElementById('sound-btn').innerText = sfx.muted ? '🔇' : '🔊';
+        });
+
+        /**
+         * ============================================================================
+         * 2. 영웅 데이터 & 지하 던전 테마 정의
+         * ============================================================================
+         */
+        const HERO_TYPES = [
+            { id: 'knight',  icon: '🗡️', name: '검사',   hp: 120, atk: 24, range: 36,  speed: 58, rate: 0.85, color: '#fbbf24', hair: '#d97706' },
+            { id: 'archer',  icon: '🏹', name: '궁수',   hp: 75,  atk: 20, range: 210, speed: 48, rate: 0.90, color: '#4ade80', hair: '#15803d' },
+            { id: 'guard',   icon: '🛡️', name: '방패병', hp: 240, atk: 14, range: 32,  speed: 45, rate: 1.10, color: '#38bdf8', hair: '#0369a1' },
+            { id: 'mage',    icon: '🧙', name: '마법사', hp: 70,  atk: 32, range: 190, speed: 42, rate: 1.35, color: '#c084fc', hair: '#6b21a8' },
+            { id: 'cavalry', icon: '🐴', name: '기병',   hp: 165, atk: 30, range: 42,  speed: 88, rate: 0.90, color: '#f87171', hair: '#b91c1c' }
+        ];
+
+        const DUNGEON_ZONES = [
+            { minFloor: 1,  name: '지하 1구역: 이끼 낀 지하 입구', sky: '#1e2923', wall: '#2f4037', ground: '#3a4d35', grass: '#557544', pillar: '#233029' },
+            { minFloor: 4,  name: '지하 2구역: 어두운 광산 갱도',   sky: '#191621', wall: '#282336', ground: '#362e26', grass: '#524538', pillar: '#1d1926' },
+            { minFloor: 7,  name: '지하 3구역: 고대 해골 묘지',     sky: '#131821', wall: '#1f2736', ground: '#262f38', grass: '#3a4857', pillar: '#141a24' },
+            { minFloor: 10, name: '지하 4구역: 작열하는 용암 심연', sky: '#260f0f', wall: '#3d1616', ground: '#301412', grass: '#ea580c', pillar: '#210b0b' }
+        ];
+
+        /**
+         * ============================================================================
+         * 3. 게임 상태 및 인벤토리 / 5인 출전 관리
+         * ============================================================================
+         */
+        const canvas = document.getElementById('battleCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const MAX_DEPLOYED = 5;
+        const MAX_INVENTORY = 30;
+
+        let state = 'MENU';
+        let floor = 1;
+        let gold = 150;
+        let scratchCost = 15;
+        let lottoCost = 25;
+        let upgradeCost = 55;
+        let weaponLevel = 1;
+        let kills = 0;
+        let gameSpeed = 1;
+
+        // 복권 시스템 상태
+        let lotteryMode = 'scratch'; // 'scratch' | 'lotto'
+        let activeScratchTicket = null; // { slots: [], rewardType, heroId, star, goldAmount, revealed }
+        let selectedLottoNums = [];
+
+        // 인벤토리 영웅 목록: { uid, typeId, name, star (1~3), isElite, hp, maxHp, deployed, battleEntity }
+        let inventory = [];
+        let enemies = [];
+        let projectiles = [];
+        let effects = [];
+        let ambientDust = []; // 도트 분위기용 부유 먼지 입자
+
+        let bgScrollX = 0;
+        let floorTransitionTimer = 0;
+        let lastTime = 0;
+        let bossRewardPending = false; // 보스 격파 보상 선택 대기 플래그
+
+        function resizeCanvas() {
+            const wrap = document.getElementById('canvas-wrap');
+            canvas.width = wrap.clientWidth;
+            canvas.height = wrap.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 도트 부유 먼지 초기화
+        for (let i = 0; i < 28; i++) {
+            ambientDust.push({
+                x: Math.random() * 1200,
+                y: Math.random() * 400,
+                size: Math.random() < 0.5 ? 2 : 3,
+                speedX: -8 - Math.random() * 12,
+                speedY: -4 + Math.random() * 8
+            });
+        }
+
+        function toggleInfoDrawer() {
+            sfx.init();
+            sfx.select();
+            const drawer = document.getElementById('info-drawer');
+            drawer.classList.toggle('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * 4. 게임 시작 & 층수(웨이브) 진행
+         * ============================================================================
+         */
+        function startGame() {
+            sfx.init();
+            state = 'PLAYING';
+            floor = 1;
+            gold = 150;
+            upgradeCost = 55;
+            weaponLevel = 1;
+            kills = 0;
+            gameSpeed = 1;
+            activeScratchTicket = null;
+            selectedLottoNums = [];
+            bossRewardPending = false;
+
+            inventory = [];
+            enemies = [];
+            projectiles = [];
+            effects = [];
+
+            resetScratchUI();
+            renderLottoGrid();
+
+            // 초기 선발대 3명 지급 (방패병, 검사, 궁수)
+            addHeroToInventory('guard', 1, false, true);
+            addHeroToInventory('knight', 1, false, true);
+            addHeroToInventory('archer', 1, false, true);
+
+            setupFloor(floor);
+            updateHUD();
+
+            document.getElementById('overlay').classList.add('hidden');
+            document.getElementById('boss-reward-modal').classList.add('hidden');
+            showBanner(`지하 ${floor}층 탐험 시작! 복권으로 동료를 모으세요!`);
+            lastTime = performance.now();
+        }
+
+        function setupFloor(floorNum) {
+            enemies = [];
+            const isBossFloor = (floorNum % 5 === 0);
+            // 난이도 밸런스 조정: 층당 성장률 1.17로 완화
+            const scale = Math.pow(1.17, floorNum - 1);
+            const groundY = canvas.height * 0.74;
+
+            if (isBossFloor) {
+                enemies.push({
+                    x: canvas.width + 60,
+                    y: groundY,
+                    hp: Math.floor(480 * scale),
+                    maxHp: Math.floor(480 * scale),
+                    atk: Math.floor(26 * scale),
+                    range: 46,
+                    speed: 26,
+                    rate: 1.3,
+                    cd: 0,
+                    isBoss: true,
+                    size: 44,
+                    color: '#dc2626',
+                    hitFlash: 0,
+                    walkPhase: 0
+                });
+                for (let i = 0; i < 3; i++) {
+                    enemies.push(createNormalMonster(canvas.width + 115 + i * 38, groundY + (i - 1) * 18, scale));
+                }
+            } else {
+                const count = Math.min(10, 3 + Math.floor(floorNum * 0.75));
+                for (let i = 0; i < count; i++) {
+                    const offsetX = canvas.width + 40 + i * 34 + Math.random() * 15;
+                    const offsetY = groundY + ((i % 3) - 1) * 20;
+                    enemies.push(createNormalMonster(offsetX, offsetY, scale));
+                }
+            }
+            updateFloorTracker();
+        }
+
+        function createNormalMonster(x, y, scale) {
+            const isGoblin = floor < 4;
+            const isSkeleton = floor >= 4 && floor < 7;
+            return {
+                x: x,
+                y: y,
+                hp: Math.floor(58 * scale),
+                maxHp: Math.floor(58 * scale),
+                atk: Math.floor(11 * scale),
+                range: 28,
+                speed: 38 + Math.random() * 10,
+                rate: 1.15,
+                cd: Math.random() * 0.5,
+                isBoss: false,
+                size: 24,
+                color: isGoblin ? '#4d7c0f' : (isSkeleton ? '#cbd5e1' : '#ea580c'),
+                hitFlash: 0,
+                walkPhase: Math.random() * 6
+            };
+        }
+
+        function showBanner(msg) {
+            const b = document.getElementById('floor-banner');
+            b.innerText = msg;
+            b.style.opacity = '1';
+            clearTimeout(b._t);
+            b._t = setTimeout(() => b.style.opacity = '0', 2000);
+        }
+
+        function toggleSpeed() {
+            gameSpeed = gameSpeed === 1 ? 2 : 1;
+            document.getElementById('speed-btn').innerText = `▶ x${gameSpeed}`;
+        }
+
+        /**
+         * ============================================================================
+         * 5. 실제 복권 시스템 (1: 즉석 긁는 복권, 2: 숫자 추첨 로또) - 유닛 희귀 확률
+         * ============================================================================
+         */
+        function switchLotteryMode(mode) {
+            sfx.init();
+            sfx.select();
+            lotteryMode = mode;
+            const tabScratch = document.getElementById('tab-scratch');
+            const tabLotto = document.getElementById('tab-lotto');
+            const panelScratch = document.getElementById('panel-scratch');
+            const panelLotto = document.getElementById('panel-lotto');
+
+            if (mode === 'scratch') {
+                tabScratch.className = 'pixel-btn bg-amber-500 text-black font-bold py-1.5 rounded text-xs';
+                tabLotto.className = 'pixel-btn bg-[#1e1822] text-gray-300 font-bold py-1.5 rounded text-xs';
+                panelScratch.classList.remove('hidden');
+                panelLotto.classList.add('hidden');
+            } else {
+                // 일반 즉석복권 확률 테이블 (가격 15🪙에 맞춘 균형 조정)
+                // 38% 꽝 | 34% 골드 환급(12~25) | 22% ★1성 영웅 | 6% ★★2성 영웅
+                const roll = Math.random() * 100;
+                if (roll < 6) {
+                    rewardType = 'hero';
+                    star = 2;
+                    slots = [
+                        { icon: pickedHero.icon, label: `★★${pickedHero.name}` },
+                        { icon: pickedHero.icon, label: `★★${pickedHero.name}` },
+                        { icon: pickedHero.icon, label: `★★${pickedHero.name}` }
+                    ];
+                } else if (roll < 28) {
+                    rewardType = 'hero';
+                    star = 1;
+                    slots = [
+                        { icon: pickedHero.icon, label: `★${pickedHero.name}` },
+                        { icon: pickedHero.icon, label: `★${pickedHero.name}` },
+                        { icon: pickedHero.icon, label: `★${pickedHero.name}` }
+                    ];
+                } else if (roll < 62) {
+                    rewardType = 'gold';
+                    goldAmount = Math.random() < 0.65 ? 12 : 25;
+                    slots = [
+                        { icon: '🪙', label: `+${goldAmount}G` },
+                        { icon: '🪙', label: `+${goldAmount}G` },
+                        { icon: '🪙', label: `+${goldAmount}G` }
+                    ];
+                } else {
+                    rewardType = 'lose';
+                    const decoys = [
+                        { icon: '💀', label: '꽝' },
+                        { icon: '🪨', label: '돌멩이' },
+                        { icon: pickedHero.icon, label: pickedHero.name }
+                    ];
+                    slots = [decoys[0], decoys[1], decoys[2]];
+                }
+            }
+
+            activeScratchTicket = {
+                slots,
+                rewardType,
+                heroId: pickedHero.id,
+                heroName: pickedHero.name,
+                star,
+                goldAmount,
+                isSuper,
+                revealed: false
+            };
+
+            const slotsEl = document.getElementById('scratch-slots');
+            slotsEl.innerHTML = slots.map(s => `
+                <div class="${isSuper ? 'bg-yellow-200 border-yellow-600' : 'bg-amber-100 border-amber-500'} border rounded py-2 flex flex-col items-center justify-center">
+                    <span class="text-2xl leading-none">${s.icon}</span>
+                    <span class="text-[10px] mt-1 leading-none">${s.label}</span>
+                </div>
+            `).join('');
+
+            const scCanvas = document.getElementById('scratchCanvas');
+            scCanvas.classList.remove('hidden');
+            scCanvas.width = scCanvas.offsetWidth || 240;
+            scCanvas.height = scCanvas.offsetHeight || 96;
+            const sCtx = scCanvas.getContext('2d');
+            sCtx.globalCompositeOperation = 'source-over';
+
+            // 슈퍼 복권은 황금빛 코팅, 일반 복권은 은박 코팅
+            sCtx.fillStyle = isSuper ? '#eab308' : '#94a3b8';
+            sCtx.fillRect(0, 0, scCanvas.width, scCanvas.height);
+
+            sCtx.fillStyle = isSuper ? '#ca8a04' : '#64748b';
+            for (let y = 0; y < scCanvas.height; y += 8) {
+                for (let x = (y % 16 === 0 ? 0 : 8); x < scCanvas.width; x += 16) {
+                    sCtx.fillRect(x, y, 6, 4);
+                }
+            }
+            sCtx.fillStyle = isSuper ? '#422006' : '#0f172a';
+            sCtx.font = 'bold 13px DungGeunMo';
+            sCtx.textAlign = 'center';
+            sCtx.fillText(isSuper ? '👑 슈퍼 황금복권! 긁으세요! 👑' : '🪙 여기를 문질러 긁으세요! 🪙', scCanvas.width / 2, scCanvas.height / 2 + 4);
+
+            document.getElementById('scratch-status').innerText = isSuper ? '👑슈퍼복권!' : '긁는 중...';
+            document.getElementById('reveal-scratch-btn').disabled = false;
+        }
+
+        function buyScratchTicket() {
+            if (state !== 'PLAYING') return;
+            if (activeScratchTicket && !activeScratchTicket.revealed) {
+                setSlotMsg('먼저 현재 보유한 복권을 긁어주세요!', '#fbbf24');
+                return;
+            }
+            if (gold < scratchCost) {
+                setSlotMsg('🪙 골드가 부족합니다!', '#f87171');
+                return;
+            }
+
+            sfx.init();
+            sfx.select();
+            gold -= scratchCost;
+            updateHUD();
+
+            createScratchTicket(false);
+            setSlotMsg('🎫 마우스나 손가락으로 은박지를 긁어보세요!', '#fbbf24');
+        }
+
+        function scratchAt(clientX, clientY) {
+            if (!activeScratchTicket || activeScratchTicket.revealed) return;
+            const scCanvas = document.getElementById('scratchCanvas');
+            const rect = scCanvas.getBoundingClientRect();
+            const x = ((clientX - rect.left) / rect.width) * scCanvas.width;
+            const y = ((clientY - rect.top) / rect.height) * scCanvas.height;
+
+            const sCtx = scCanvas.getContext('2d');
+            sCtx.globalCompositeOperation = 'destination-out';
+            sCtx.beginPath();
+            sCtx.arc(x, y, 16, 0, Math.PI * 2);
+            sCtx.fill();
+
+            if (Math.random() < 0.25) sfx.crack();
+
+            // 긁힌 면적 비율 계산
+            const imgData = sCtx.getImageData(0, 0, scCanvas.width, scCanvas.height).data;
+            let cleared = 0;
+            const totalPixels = imgData.length / 4;
+            for (let i = 3; i < imgData.length; i += 16) {
+                if (imgData[i] === 0) cleared++;
+            }
+            if (cleared / (totalPixels / 4) > 0.48) {
+                revealScratchInstantly();
+            }
+        }
+
+        function revealScratchInstantly() {
+            if (!activeScratchTicket || activeScratchTicket.revealed) return;
+            activeScratchTicket.revealed = true;
+
+            const scCanvas = document.getElementById('scratchCanvas');
+            scCanvas.classList.add('hidden');
+            document.getElementById('reveal-scratch-btn').disabled = true;
+            document.getElementById('scratch-status').innerText = '결과 확인됨';
+
+            const t = activeScratchTicket;
+            if (t.rewardType === 'hero') {
+                sfx.win();
+                if (t.goldAmount > 0) gold += t.goldAmount;
+                const bonusTxt = t.goldAmount > 0 ? ` + ${t.goldAmount}🪙` : '';
+                if (inventory.length >= MAX_INVENTORY) {
+                    gold += 50;
+                    setSlotMsg(`🎒 인벤토리 가득 참! 대신 ${50 + t.goldAmount}🪙 지급`, '#fbbf24');
+                } else {
+                    addHeroToInventory(t.heroId, t.star, true, autoCanDeploy());
+                    setSlotMsg(`🎉 ${t.isSuper ? '슈퍼복권' : '대박'} 당첨!! ${'★'.repeat(t.star)}[${t.heroName}]${bonusTxt}!`, '#fde047');
+                    showBanner(`🎫 ${t.isSuper ? '슈퍼복권' : '즉석복권'} 당첨! ${'★'.repeat(t.star)}[${t.heroName}] 합류!`);
+                }
+            } else if (t.rewardType === 'gold') {
+                sfx.select();
+                gold += t.goldAmount;
+                setSlotMsg(`🪙 소액 당첨! +${t.goldAmount} 골드를 획득했습니다!`, '#4ade80');
+            } else {
+                sfx.slash();
+                setSlotMsg(`💀 아쉽습니다! 다음 복권을 노려보세요 (꽝)`, '#94a3b8');
+            }
+            updateHUD();
+        }
+
+        // --- 보스 격파 보상 선택 처리 ---
+        function openBossRewardModal() {
+            state = 'BOSS_REWARD';
+            sfx.win();
+            document.getElementById('boss-reward-modal').classList.remove('hidden');
+        }
+
+        function selectBossReward(choice) {
+            sfx.init();
+            document.getElementById('boss-reward-modal').classList.add('hidden');
+            state = 'PLAYING';
+            lastTime = performance.now();
+
+            if (choice === 'super_lottery') {
+                // 기존 미개봉 일반 복권이 있다면 자동 정산 후 슈퍼 복권 발급
+                if (activeScratchTicket && !activeScratchTicket.revealed) {
+                    revealScratchInstantly();
+                }
+                switchLotteryMode('scratch');
+                createScratchTicket(true);
+                sfx.win();
+                setSlotMsg('👑 보스 전리품 [슈퍼 복권] 지급! 좌측에서 긁어주세요!', '#fde047');
+                showBanner('👑 슈퍼 복권 1장 획득! 좌측 복권판에서 긁으세요!');
+            } else if (choice === 'army_blessing') {
+                sfx.win();
+                weaponLevel++;
+                inventory.forEach(h => {
+                    h.maxHp = Math.floor(h.maxHp * 1.25);
+                    h.hp = h.maxHp; // 100% 완전 회복
+                    if (h.deployed && h.battleEntity) {
+                        h.battleEntity.atk = Math.floor(h.battleEntity.atk * 1.25);
+                        h.battleEntity.maxHp = h.maxHp;
+                        h.battleEntity.hp = h.hp;
+                        effects.push({ type: 'text', x: h.battleEntity.x, y: h.battleEntity.y - 26, text: '각성 & 완치!', color: '#4ade80', life: 1.0 });
+                    }
+                });
+                setSlotMsg(`⚔️ 전군 각성 완료! 전원 완치 + 최대체력 25%↑ + 무기 Lv.${weaponLevel}`, '#4ade80');
+                showBanner('⚔️ 전군 영구 각성 & 체력 100% 완전 회복!');
+            }
+            updateHUD();
+        }
+
+        // 스크래치 캔버스 마우스/터치 이벤트 연결
+        (function initScratchEvents() {
+            const scCanvas = document.getElementById('scratchCanvas');
+            let isDown = false;
+            scCanvas.addEventListener('mousedown', (e) => { isDown = true; scratchAt(e.clientX, e.clientY); });
+            window.addEventListener('mouseup', () => { isDown = false; });
+            scCanvas.addEventListener('mousemove', (e) => { if (isDown) scratchAt(e.clientX, e.clientY); });
+
+            scCanvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                isDown = true;
+                const touch = e.touches[0];
+                scratchAt(touch.clientX, touch.clientY);
+            }, { passive: false });
+            scCanvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (!isDown) return;
+                const touch = e.touches[0];
+                scratchAt(touch.clientX, touch.clientY);
+            }, { passive: false });
+            window.addEventListener('touchend', () => { isDown = false; });
+        })();
+
+        // --- [복권 2] 숫자 추첨 로또 (1~15 중 3개 선택) ---
+        function renderLottoGrid(drawnNums = []) {
+            const grid = document.getElementById('lotto-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            document.getElementById('lotto-picked-cnt').innerText = selectedLottoNums.length;
+
+            for (let n = 1; n <= 15; n++) {
+                const btn = document.createElement('button');
+                const isSelected = selectedLottoNums.includes(n);
+                const isMatched = isSelected && drawnNums.includes(n);
+                btn.className = `lotto-ball rounded py-1 text-[11px] transition-colors ${isMatched ? 'matched' : (isSelected ? 'selected' : 'bg-[#1e1822] text-gray-200 hover:bg-slate-700')}`;
+                btn.innerText = n;
+                btn.onclick = () => toggleLottoNum(n);
+                grid.appendChild(btn);
+            }
+        }
+
+        function toggleLottoNum(n) {
+            if (state !== 'PLAYING') return;
+            sfx.init();
+            sfx.select();
+            const idx = selectedLottoNums.indexOf(n);
+            if (idx >= 0) {
+                selectedLottoNums.splice(idx, 1);
+            } else {
+                if (selectedLottoNums.length >= 3) {
+                    selectedLottoNums.shift();
+                }
+                selectedLottoNums.push(n);
+            }
+            renderLottoGrid();
+        }
+
+        function autoPickLotto() {
+            sfx.init();
+            sfx.select();
+            const pool = Array.from({ length: 15 }, (_, i) => i + 1);
+            selectedLottoNums = [];
+            while (selectedLottoNums.length < 3) {
+                const r = Math.floor(Math.random() * pool.length);
+                selectedLottoNums.push(pool.splice(r, 1)[0]);
+            }
+            renderLottoGrid();
+        }
+
+        function drawLottoTicket() {
+            if (state !== 'PLAYING') return;
+            if (selectedLottoNums.length !== 3) {
+                setSlotMsg('🎱 숫자 3개를 먼저 선택하거나 [자동선택]을 누르세요!', '#fbbf24');
+                return;
+            }
+            if (gold < lottoCost) {
+                setSlotMsg('🪙 골드가 부족합니다! (25🪙 필요)', '#f87171');
+                return;
+            }
+
+            sfx.init();
+            gold -= lottoCost;
+
+            // 1~15 중 당첨 번호 3개 추첨 (조합 확률: 15C3 = 455)
+            // 0개 일치(~48.4%), 1개 일치(~43.5%), 2개 일치(~7.9%), 3개 일치(~0.22%)
+            const pool = Array.from({ length: 15 }, (_, i) => i + 1);
+            const drawn = [];
+            while (drawn.length < 3) {
+                const r = Math.floor(Math.random() * pool.length);
+                drawn.push(pool.splice(r, 1)[0]);
+            }
+            drawn.sort((a, b) => a - b);
+
+            const ballsEl = document.getElementById('lotto-drawn-balls');
+            ballsEl.innerHTML = drawn.map(num => {
+                const hit = selectedLottoNums.includes(num);
+                return `<span class="${hit ? 'text-emerald-400 underline' : 'text-amber-300'}">[${num}]</span>`;
+            }).join('');
+
+            renderLottoGrid(drawn);
+
+            const matchCount = selectedLottoNums.filter(n => drawn.includes(n)).length;
+            const pickedHero = HERO_TYPES[Math.floor(Math.random() * HERO_TYPES.length)];
+
+            if (matchCount === 3) {
+                // 3개 올킬 잭팟!
+                sfx.win();
+                gold += 150;
+                addHeroToInventory(pickedHero.id, 3, true, autoCanDeploy());
+                setSlotMsg(`🎊 로또 1등 3개 올킬!! ★★★[${pickedHero.name}] + 150🪙!`, '#fde047');
+                showBanner(`🎊 로또 1등 당첨! 전설의 ★★★[${pickedHero.name}] 강림!`);
+            } else if (matchCount === 2) {
+                // 2개 일치: 정예 영웅 1명 + 25골드
+                sfx.win();
+                gold += 25;
+                if (inventory.length < MAX_INVENTORY) {
+                    addHeroToInventory(pickedHero.id, 1, true, autoCanDeploy());
+                    setSlotMsg(`🎉 로또 2등 (2개 일치)! 정예 ★[${pickedHero.name}] + 25🪙!`, '#38bdf8');
+                    showBanner(`🎱 로또 2개 일치! 정예 [${pickedHero.name}] 합류!`);
+                } else {
+                    gold += 35;
+                    setSlotMsg(`🎉 로또 2등! 인벤토리 가득 참 (+60🪙 지급)`, '#38bdf8');
+                }
+            } else if (matchCount === 1) {
+                // 1개 일치: 부분 환급 (15골드)
+                sfx.select();
+                gold += 15;
+                setSlotMsg(`🍀 숫자 1개 일치! 15🪙 부분 환급되었습니다.`, '#4ade80');
+            } else {
+                // 0개 일치: 꽝
+                sfx.slash();
+                setSlotMsg(`💨 일치하는 번호가 없습니다! (0개 일치 · 꽝)`, '#94a3b8');
+            }
+
+            updateHUD();
+        }
+
+        function autoCanDeploy() {
+            return inventory.filter(h => h.deployed).length < MAX_DEPLOYED;
+        }
+
+        function setSlotMsg(txt, color) {
+            const el = document.getElementById('slot-result-msg');
+            el.innerText = txt;
+            el.style.color = color;
+        }
+
+        /**
+         * ============================================================================
+         * 6. 인벤토리 관리, 5인 출전 선택, 3-Merge 합성 시스템
+         * ============================================================================
+         */
+        function calcHeroMaxHp(typeId, star, isElite) {
+            const info = HERO_TYPES.find(h => h.id === typeId);
+            const starMult = Math.pow(2.1, star - 1);
+            const eliteMult = isElite ? 1.25 : 1.0;
+            const wpnHpMult = Math.pow(1.2, weaponLevel - 1);
+            return Math.floor(info.hp * starMult * eliteMult * wpnHpMult);
+        }
+
+        function createBattleEntity(heroItem) {
+            const info = HERO_TYPES.find(h => h.id === heroItem.typeId);
+            const starMult = Math.pow(2.1, heroItem.star - 1);
+            const eliteMult = heroItem.isElite ? 1.25 : 1.0;
+            const wpnMult = 1 + (weaponLevel - 1) * 0.25;
+            const totalMult = starMult * eliteMult * wpnMult;
+
+            const groundY = (canvas.height || 360) * 0.74 + (Math.random() - 0.5) * 36;
+
+            return {
+                uid: heroItem.uid,
+                typeId: heroItem.typeId,
+                name: info.name,
+                star: heroItem.star,
+                isElite: heroItem.isElite,
+                // 인벤토리 아이템이 보유한 현재 고유 HP/MaxHP를 그대로 사용 (재출전 시 체력 회복 버그 방지)
+                hp: heroItem.hp,
+                maxHp: heroItem.maxHp,
+                atk: Math.floor(info.atk * totalMult),
+                range: info.range,
+                speed: info.speed,
+                rate: info.rate,
+                cd: 0,
+                color: info.color,
+                hair: info.hair,
+                x: 65 + Math.random() * 45,
+                y: groundY,
+                hitFlash: 0,
+                walkPhase: Math.random() * 6
+            };
+        }
+
+        function addHeroToInventory(typeId, star = 1, isElite = false, deployNow = false, customHpRatio = 1.0) {
+            if (inventory.length >= MAX_INVENTORY) return null;
+            const info = HERO_TYPES.find(h => h.id === typeId);
+            const maxHp = calcHeroMaxHp(typeId, star, isElite);
+            const currentHp = Math.max(1, Math.min(maxHp, Math.floor(maxHp * customHpRatio)));
+
+            const item = {
+                uid: Math.random().toString(36).substr(2, 9),
+                typeId: typeId,
+                name: info.name,
+                star: star,
+                isElite: isElite,
+                hp: currentHp,
+                maxHp: maxHp,
+                deployed: false,
+                battleEntity: null
+            };
+            if (deployNow && autoCanDeploy()) {
+                item.deployed = true;
+                item.battleEntity = createBattleEntity(item);
+            }
+            inventory.push(item);
+            return item;
+        }
+
+        // 인벤토리 슬롯 클릭 시 출전/대기 토글
+        function toggleDeploy(uid) {
+            if (state !== 'PLAYING') return;
+            sfx.init();
+            const item = inventory.find(h => h.uid === uid);
+            if (!item) return;
+
+            if (item.deployed) {
+                // 출전 해제 -> 현재 전투 체력을 인벤토리 아이템에 그대로 동기화 후 대기 이동
+                if (item.battleEntity) {
+                    item.hp = Math.max(1, Math.floor(item.battleEntity.hp));
+                }
+                item.deployed = false;
+                item.battleEntity = null;
+                sfx.select();
+                setSlotMsg(`🛡️ [${item.name}] 출전 해제 (남은 체력 ${item.hp}/${item.maxHp})`, '#94a3b8');
+            } else {
+                // 출전 등록 (최대 5명 체크)
+                const deployedCount = inventory.filter(h => h.deployed).length;
+                if (deployedCount >= MAX_DEPLOYED) {
+                    setSlotMsg('⚠️ 최대 5명까지만 출전할 수 있습니다!', '#f87171');
+                    return;
+                }
+                item.deployed = true;
+                item.battleEntity = createBattleEntity(item);
+                sfx.select();
+                effects.push({
+                    type: 'text',
+                    x: item.battleEntity.x,
+                    y: item.battleEntity.y - 28,
+                    text: `${'★'.repeat(item.star)}${item.name} 출전!`,
+                    color: '#4ade80',
+                    life: 0.9
+                });
+                setSlotMsg(`⚔️ [${item.name}] 전투 부대에 편성되었습니다!`, '#4ade80');
+            }
+            updateHUD();
+        }
+
+        // 같은 종류 + 같은 성급 3명 합성 실행
+        function mergeAllAvailable() {
+            if (state !== 'PLAYING') return;
+            let didMerge = false;
+
+            for (let star = 1; star <= 2; star++) {
+                for (let type of HERO_TYPES) {
+                    const group = inventory.filter(h => h.typeId === type.id && h.star === star);
+                    if (group.length >= 3) {
+                        const targets = group.slice(0, 3);
+                        const wasAnyDeployed = targets.some(t => t.deployed);
+                        const wasAnyElite = targets.some(t => t.isElite);
+
+                        // 합성 재료 3명의 평균 체력 비율 계산 (합성 시 보너스 +30% 회복 적용)
+                        const avgHpRatio = targets.reduce((acc, t) => {
+                            const curHp = (t.deployed && t.battleEntity) ? t.battleEntity.hp : t.hp;
+                            return acc + (curHp / t.maxHp);
+                        }, 0) / 3;
+                        const mergedHpRatio = Math.min(1.0, avgHpRatio + 0.3);
+
+                        // 3명 제거
+                        const removeIds = new Set(targets.map(t => t.uid));
+                        inventory = inventory.filter(h => !removeIds.has(h.uid));
+
+                        // 상위 성급 영웅 1명 생성
+                        const shouldDeploy = wasAnyDeployed && autoCanDeploy();
+                        const upgraded = addHeroToInventory(type.id, star + 1, wasAnyElite, shouldDeploy, mergedHpRatio);
+                        didMerge = true;
+
+                        sfx.win();
+                        showBanner(`✨ [${type.name}] ${'★'.repeat(star + 1)} 승급 합성 성공!`);
+                        if (upgraded && upgraded.battleEntity) {
+                            effects.push({
+                                type: 'text',
+                                x: upgraded.battleEntity.x,
+                                y: upgraded.battleEntity.y - 34,
+                                text: `★${star + 1} 승급!`,
+                                color: '#fde047',
+                                life: 1.1
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (didMerge) {
+                updateHUD();
+            }
+        }
+
+        // 가장 성급 높고 체력이 많은 5명 자동 편성
+        function autoDeployBest() {
+            if (state !== 'PLAYING' || inventory.length === 0) return;
+            sfx.init();
+            sfx.select();
+
+            // 출전 중이던 영웅들의 현재 체력을 먼저 인벤토리에 동기화
+            inventory.forEach(h => {
+                if (h.deployed && h.battleEntity) {
+                    h.hp = Math.max(1, Math.floor(h.battleEntity.hp));
+                }
+            });
+
+            // 성급 높은 순, 동일 성급이면 현재 체력 비율 높은 순 정렬
+            const sorted = [...inventory].sort((a, b) => {
+                const scoreA = a.star * 100 + (a.isElite ? 10 : 0) + (a.hp / a.maxHp) * 5;
+                const scoreB = b.star * 100 + (b.isElite ? 10 : 0) + (b.hp / b.maxHp) * 5;
+                return scoreB - scoreA;
+            });
+            const bestIds = new Set(sorted.slice(0, MAX_DEPLOYED).map(h => h.uid));
+
+            inventory.forEach(h => {
+                if (bestIds.has(h.uid)) {
+                    if (!h.deployed) {
+                        h.deployed = true;
+                        h.battleEntity = createBattleEntity(h);
+                    }
+                } else {
+                    h.deployed = false;
+                    h.battleEntity = null;
+                }
+            });
+
+            setSlotMsg('⚡ 최정예 5인 부대로 자동 편성 완료!', '#38bdf8');
+            updateHUD();
+        }
+
+        function hasMergeableGroup() {
+            for (let star = 1; star <= 2; star++) {
+                for (let type of HERO_TYPES) {
+                    const cnt = inventory.filter(h => h.typeId === type.id && h.star === star).length;
+                    if (cnt >= 3) return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * ============================================================================
+         * 7. 전술 아이템 (회복, 폭격, 무기강화)
+         * ============================================================================
+         */
+        function usePotion() {
+            if (state !== 'PLAYING') return;
+            if (gold < 35) { setSlotMsg('골드가 부족합니다! (35🪙 필요)', '#f87171'); return; }
+            if (inventory.length === 0) return;
+
+            gold -= 35;
+            sfx.win();
+            inventory.forEach(h => {
+                const healAmount = Math.floor(h.maxHp * 0.45);
+                h.hp = Math.min(h.maxHp, h.hp + healAmount);
+                if (h.deployed && h.battleEntity) {
+                    h.battleEntity.hp = h.hp;
+                    effects.push({ type: 'text', x: h.battleEntity.x, y: h.battleEntity.y - 20, text: '+HP', color: '#4ade80', life: 0.8 });
+                }
+            });
+            setSlotMsg('🧪 보유한 모든 영웅 체력 45% 회복!', '#4ade80');
+            updateHUD();
+        }
+
+        function useBomb() {
+            if (state !== 'PLAYING') return;
+            if (gold < 50) { setSlotMsg('골드가 부족합니다! (50🪙 필요)', '#f87171'); return; }
+            gold -= 50;
+            sfx.boom();
+            const dmg = 90 + floor * 25;
+            enemies.forEach(e => {
+                e.hp -= dmg;
+                e.hitFlash = 0.15;
+                effects.push({ type: 'text', x: e.x, y: e.y - 25, text: `-${dmg}`, color: '#fb923c', life: 0.9 });
+            });
+            setSlotMsg('🧨 지하 폭격! 적 전체 큰 피해!', '#fb923c');
+            updateHUD();
+        }
+
+        function upgradeUnits() {
+            if (state !== 'PLAYING') return;
+            if (gold < upgradeCost) { setSlotMsg('골드가 부족합니다!', '#f87171'); return; }
+            gold -= upgradeCost;
+            weaponLevel++;
+            upgradeCost += 35;
+            sfx.win();
+
+            inventory.forEach(h => {
+                const prevRatio = h.hp / h.maxHp;
+                h.maxHp = Math.floor(h.maxHp * 1.2);
+                h.hp = Math.min(h.maxHp, Math.floor(h.maxHp * prevRatio) + Math.floor(h.maxHp * 0.1));
+
+                if (h.deployed && h.battleEntity) {
+                    h.battleEntity.atk = Math.floor(h.battleEntity.atk * 1.25);
+                    h.battleEntity.maxHp = h.maxHp;
+                    h.battleEntity.hp = h.hp;
+                }
+            });
+            setSlotMsg(`⚒️ 무기 강화 Lv.${weaponLevel} 달성!`, '#38bdf8');
+            updateHUD();
+        }
+
+        /**
+         * ============================================================================
+         * 8. 실시간 횡스크롤 전투 & 층 돌파 시뮬레이션
+         * ============================================================================
+         */
+        function update(dt) {
+            if (state !== 'PLAYING') return;
+            dt *= gameSpeed;
+
+            // 부유 도트 먼지 업데이트
+            ambientDust.forEach(d => {
+                d.x += d.speedX * dt;
+                d.y += d.speedY * dt;
+                if (d.x < 0) d.x = canvas.width;
+                if (d.y < 0) d.y = canvas.height * 0.7;
+                if (d.y > canvas.height * 0.7) d.y = 0;
+            });
+
+            const activeAllies = inventory.filter(h => h.deployed && h.battleEntity).map(h => h.battleEntity);
+
+            // 1. 층 클리어 후 보스 보상 체크 및 다음 지하 층으로 전진 연출
+            if (enemies.length === 0) {
+                if (bossRewardPending) {
+                    bossRewardPending = false;
+                    openBossRewardModal();
+                    return;
+                }
+
+                floorTransitionTimer += dt;
+                bgScrollX += 115 * dt;
+                activeAllies.forEach((a, idx) => {
+                    a.walkPhase += dt * 10;
+                    const targetX = 95 + (a.range < 60 ? 55 : 0) + (idx % 2) * 18;
+                    a.x += (targetX - a.x) * 2.5 * dt;
+                });
+
+                if (floorTransitionTimer >= 1.7) {
+                    floorTransitionTimer = 0;
+                    floor++;
+                    const bonusGold = 25 + floor * 5;
+                    gold += bonusGold;
+                    setupFloor(floor);
+                    updateHUD();
+                    const isBoss = floor % 5 === 0;
+                    showBanner(isBoss ? `⚠️ 지하 ${floor}층 보스 출현!` : `⬇️ 지하 ${floor}층 진입! (+${bonusGold}🪙)`);
+                }
+                return;
+            }
+
+            // 2. 출전 영웅 AI (5인 정예 전투)
+            activeAllies.forEach(a => {
+                if (a.hitFlash > 0) a.hitFlash -= dt;
+                if (a.cd > 0) a.cd -= dt;
+
+                let target = null;
+                let minDist = Infinity;
+                enemies.forEach(e => {
+                    const d = Math.hypot(e.x - a.x, e.y - a.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        target = e;
+                    }
+                });
+
+                if (target) {
+                    if (minDist > a.range) {
+                        const angle = Math.atan2(target.y - a.y, target.x - a.x);
+                        a.x += Math.cos(angle) * a.speed * dt;
+                        a.y += Math.sin(angle) * a.speed * 0.5 * dt;
+                        a.walkPhase += dt * 10;
+                        bgScrollX += 14 * dt;
+                    } else if (a.cd <= 0) {
+                        a.cd = a.rate;
+                        if (a.typeId === 'archer' || a.typeId === 'mage') {
+                            projectiles.push({
+                                x: a.x + 12,
+                                y: a.y - 12,
+                                target: target,
+                                speed: a.typeId === 'archer' ? 340 : 250,
+                                dmg: a.atk,
+                                isMagic: a.typeId === 'mage',
+                                color: a.color
+                            });
+                            a.typeId === 'archer' ? sfx.shoot() : sfx.magic();
+                        } else {
+                            // 근접 영웅(검사, 방패병, 기병): 전방 사거리 내의 모든 적 동시 타격!
+                            const cleaveRange = a.range + 22;
+                            let hitAny = false;
+                            enemies.forEach(e => {
+                                const dx = e.x - a.x;
+                                const dy = Math.abs(e.y - a.y);
+                                if (dx >= -14 && dx <= cleaveRange && dy <= 42) {
+                                    damageEnemy(e, a.atk);
+                                    hitAny = true;
+                                }
+                            });
+                            if (!hitAny) {
+                                damageEnemy(target, a.atk);
+                            }
+                            sfx.slash();
+                            effects.push({ type: 'slash', x: a.x + 18, y: a.y - 14, life: 0.16 });
+                        }
+                    }
+                }
+            });
+
+            // 3. 적 몬스터 AI
+            enemies.forEach(e => {
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+                if (e.cd > 0) e.cd -= dt;
+
+                let target = null;
+                let minDist = Infinity;
+                activeAllies.forEach(a => {
+                    const d = Math.hypot(a.x - e.x, a.y - e.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        target = a;
+                    }
+                });
+
+                if (target) {
+                    if (minDist > e.range) {
+                        const angle = Math.atan2(target.y - e.y, target.x - e.x);
+                        e.x += Math.cos(angle) * e.speed * dt;
+                        e.y += Math.sin(angle) * e.speed * 0.5 * dt;
+                        e.walkPhase += dt * 9;
+                    } else if (e.cd <= 0) {
+                        e.cd = e.rate;
+                        target.hp -= e.atk;
+                        target.hitFlash = 0.1;
+
+                        // 피격 시 인벤토리 영웅의 고유 체력도 실시간 동기화
+                        const invHero = inventory.find(h => h.uid === target.uid);
+                        if (invHero) {
+                            invHero.hp = Math.max(0, Math.floor(target.hp));
+                        }
+
+                        effects.push({ type: 'text', x: target.x, y: target.y - 24, text: `-${e.atk}`, color: '#ef4444', life: 0.7 });
+                        renderInventoryGrid();
+                    }
+                } else {
+                    e.x -= e.speed * dt;
+                }
+            });
+
+            // 4. 투사체 처리
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                if (!p.target || p.target.hp <= 0) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+                const dx = p.target.x - p.x;
+                const dy = (p.target.y - 10) - p.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < 14) {
+                    damageEnemy(p.target, p.dmg);
+                    if (p.isMagic) {
+                        enemies.forEach(other => {
+                            if (other !== p.target && Math.hypot(other.x - p.target.x, other.y - p.target.y) < 60) {
+                                damageEnemy(other, Math.floor(p.dmg * 0.65));
+                            }
+                        });
+                    }
+                    projectiles.splice(i, 1);
+                } else {
+                    p.x += (dx / dist) * p.speed * dt;
+                    p.y += (dy / dist) * p.speed * dt;
+                }
+            }
+
+            // 5. 전사한 출전 영웅은 인벤토리에서도 제거
+            let allyDied = false;
+            for (let i = inventory.length - 1; i >= 0; i--) {
+                const item = inventory[i];
+                if (item.deployed && item.battleEntity && item.battleEntity.hp <= 0) {
+                    effects.push({ type: 'text', x: item.battleEntity.x, y: item.battleEntity.y - 20, text: `💀 ${item.name} 전사`, color: '#f87171', life: 1.0 });
+                    inventory.splice(i, 1);
+                    allyDied = true;
+                }
+            }
+            if (allyDied) updateHUD();
+
+            // 6. 적 처치 및 골드 획득
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                if (enemies[i].hp <= 0) {
+                    const dead = enemies[i];
+                    kills++;
+                    const dropGold = dead.isBoss ? 85 : (9 + Math.floor(floor * 1.2));
+                    gold += dropGold;
+                    if (dead.isBoss) {
+                        bossRewardPending = true;
+                    }
+                    effects.push({ type: 'text', x: dead.x, y: dead.y - 28, text: `+${dropGold}🪙`, color: '#fde047', life: 0.9 });
+                    enemies.splice(i, 1);
+                    updateHUD();
+                }
+            }
+
+            // 7. 이펙트 업데이트
+            for (let i = effects.length - 1; i >= 0; i--) {
+                effects[i].life -= dt;
+                if (effects[i].type === 'text') effects[i].y -= 28 * dt;
+                if (effects[i].life <= 0) effects.splice(i, 1);
+            }
+            // 8. 패배 체크 (출전/대기 병력 0명 & 복권 살 돈도 없을 때)
+            const hasUnrevealedScratch = activeScratchTicket && !activeScratchTicket.revealed;
+            if (inventory.length === 0 && gold < scratchCost && !hasUnrevealedScratch) {
+                gameOver();
+            }
+        }
+
+        function damageEnemy(enemy, dmg) {
+            enemy.hp -= dmg;
+            enemy.hitFlash = 0.08;
+            effects.push({
+                type: 'text',
+                x: enemy.x + (Math.random() - 0.5) * 14,
+                y: enemy.y - enemy.size - 8,
+                text: `${dmg}`,
+                color: '#ffffff',
+                life: 0.65
+            });
+        }
+
+        function gameOver() {
+            state = 'GAMEOVER';
+            sfx.boom();
+            document.getElementById('overlay-title').innerText = '탐험대 전멸!';
+            document.getElementById('overlay-desc').innerText = '인벤토리의 모든 영웅이 쓰러지고 골드가 바닥났습니다.';
+            document.getElementById('result-box').classList.remove('hidden');
+            document.getElementById('final-floor').innerText = `지하 ${floor}층`;
+            document.getElementById('final-kills').innerText = `처치한 몬스터: ${kills}마리`;
+            document.getElementById('start-btn').innerText = '다시 도전하기';
+            document.getElementById('overlay').classList.remove('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * 9. 정통 도트(Pixel-Art) 스타일 렌더링 (정수 좌표 스냅 & 픽셀 디테일)
+         * ============================================================================
+         */
+        function pRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        }
+
+        function draw() {
+            let zone = DUNGEON_ZONES[0];
+            for (let i = DUNGEON_ZONES.length - 1; i >= 0; i--) {
+                if (floor >= DUNGEON_ZONES[i].minFloor) {
+                    zone = DUNGEON_ZONES[i];
+                    break;
+                }
+            }
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const groundY = Math.round(h * 0.72);
+
+            // 1. 지하 동굴 원경
+            pRect(0, 0, w, h, zone.sky);
+
+            // 원경 벽돌 무늬 (도트 감성 강화)
+            const brickW = 48;
+            const brickH = 24;
+            const bOffset = Math.round((bgScrollX * 0.3) % brickW);
+            for (let by = 24; by < groundY - 24; by += brickH) {
+                const rowShift = ((by / brickH) % 2) * (brickW / 2);
+                for (let bx = -brickW - bOffset + rowShift; bx < w + brickW; bx += brickW) {
+                    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(Math.round(bx), Math.round(by), brickW, brickH);
+                }
+            }
+
+            // 2. 원경 지하 돌기둥 & 픽셀 횃불
+            const spacing = 200;
+            const offset = Math.round(bgScrollX % spacing);
+            for (let x = -offset; x < w + spacing; x += spacing) {
+                // 돌기둥 본체 + 입체 하이라이트
+                pRect(x, 0, 36, groundY, zone.pillar);
+                pRect(x + 4, 0, 4, groundY, 'rgba(255,255,255,0.05)');
+                pRect(x - 42, 0, 120, 26, zone.pillar);
+
+                // 픽셀 횃불 & 계단식 도트 불빛
+                const tx = x + 80;
+                const ty = Math.round(groundY * 0.45);
+                pRect(tx - 16, ty - 18, 36, 36, 'rgba(251, 191, 36, 0.08)');
+                pRect(tx - 8, ty - 10, 20, 20, 'rgba(251, 191, 36, 0.14)');
+
+                pRect(tx, ty, 4, 14, '#78350f');
+                const flicker = Math.floor(performance.now() / 140) % 2 === 0;
+                pRect(tx - 2, ty - 6, 8, 6, flicker ? '#f59e0b' : '#ef4444');
+                pRect(tx, ty - 8, 4, 4, '#fef08a');
+            }
+
+            // 3. 부유 도트 먼지 입자
+            ambientDust.forEach(d => {
+                pRect(d.x, d.y, d.size, d.size, 'rgba(255, 255, 255, 0.18)');
+            });
+
+            // 4. 중경 지하 바위 실루엣
+            pRect(0, groundY - 24, w, 24, zone.wall);
+            for (let rx = -(Math.round(bgScrollX * 0.7) % 64); rx < w; rx += 64) {
+                pRect(rx + 12, groundY - 30, 20, 6, zone.wall);
+            }
+
+            // 5. 도트 바닥 지형 (상단 이끼/용암 층 + 흙 타일)
+            pRect(0, groundY, w, 8, zone.grass);
+            pRect(0, groundY + 8, w, 4, 'rgba(0,0,0,0.35)');
+            pRect(0, groundY + 12, w, h - groundY - 12, zone.ground);
+
+            // 바닥 도트 자갈 타일
+            const tileOffset = Math.round((bgScrollX * 1.5) % 56);
+            for (let tx = -tileOffset; tx < w; tx += 56) {
+                pRect(tx + 4, groundY + 22, 12, 6, 'rgba(0,0,0,0.25)');
+                pRect(tx + 6, groundY + 22, 8, 2, 'rgba(255,255,255,0.08)');
+                pRect(tx + 30, groundY + 42, 16, 6, 'rgba(0,0,0,0.25)');
+            }
+
+            // 6. 유닛 정렬 (Y좌표 기준 원근감)
+            const activeAllies = inventory.filter(h => h.deployed && h.battleEntity).map(h => h.battleEntity);
+            const renderList = [
+                ...activeAllies.map(a => ({ kind: 'ally', obj: a })),
+                ...enemies.map(e => ({ kind: 'enemy', obj: e }))
+            ].sort((a, b) => a.obj.y - b.obj.y);
+
+            renderList.forEach(item => {
+                if (item.kind === 'ally') drawPixelHero(item.obj);
+                else drawPixelMonster(item.obj);
+            });
+
+            // 7. 도트 투사체
+            projectiles.forEach(p => {
+                if (p.isMagic) {
+                    pRect(p.x - 5, p.y - 5, 10, 10, p.color);
+                    pRect(p.x - 3, p.y - 3, 6, 6, '#ffffff');
+                } else {
+                    pRect(p.x - 8, p.y - 2, 16, 4, '#d97706');
+                    pRect(p.x + 6, p.y - 3, 4, 6, '#f8fafc');
+                }
+            });
+
+            // 8. 이펙트 & 도트 폰트 데미지
+            effects.forEach(ef => {
+                if (ef.type === 'text') {
+                    ctx.font = 'bold 14px DungGeunMo';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(ef.text, Math.round(ef.x) + 2, Math.round(ef.y) + 2);
+                    ctx.fillStyle = ef.color;
+                    ctx.fillText(ef.text, Math.round(ef.x), Math.round(ef.y));
+                } else if (ef.type === 'slash') {
+                    pRect(ef.x, ef.y - 10, 4, 24, '#ffffff');
+                    pRect(ef.x + 4, ef.y - 6, 4, 16, '#fde047');
+                }
+            });
+        }
+
+        // 선명한 도트 스타일 영웅 렌더링
+        function drawPixelHero(u) {
+            ctx.save();
+            const bob = Math.round(Math.abs(Math.sin(u.walkPhase)) * 3);
+            ctx.translate(Math.round(u.x), Math.round(u.y - bob));
+
+            // 도트 그림자
+            pRect(-10, bob - 2, 20, 4, 'rgba(0,0,0,0.45)');
+
+            // 성급(★)에 따른 크기 스케일
+            const s = (u.star === 3 ? 1.45 : (u.star === 2 ? 1.22 : 1.0)) * (u.isElite ? 1.08 : 1.0);
+            ctx.scale(s, s);
+
+            // 고성급 / 정예 외곽 픽셀 오라
+            if (u.star >= 2 || u.isElite) {
+                ctx.strokeStyle = u.star === 3 ? '#f43f5e' : '#fde047';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-12, -28, 24, 28);
+            }
+
+            // 기병일 경우 도트 말
+            if (u.typeId === 'cavalry') {
+                pRect(-14, -12, 26, 10, '#92400e');
+                pRect(8, -19, 8, 11, '#78350f');
+                pRect(-12, -2, 4, 4, '#000');
+                pRect(6, -2, 4, 4, '#000');
+            }
+
+            // 몸통 (갑옷 + 도트 음영)
+            pRect(-8, -15, 16, 13, u.hitFlash > 0 ? '#fff' : u.color);
+            pRect(-8, -6, 16, 4, 'rgba(0,0,0,0.2)');
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-8, -15, 16, 13);
+
+            // 머리 (2등신 SD 도트 헤드)
+            pRect(-8, -27, 16, 12, u.hitFlash > 0 ? '#fff' : '#fed7aa');
+            ctx.strokeRect(-8, -27, 16, 12);
+
+            // 머리카락 / 투구
+            pRect(-9, -29, 18, 5, u.hair);
+            pRect(-9, -25, 3, 5, u.hair);
+
+            // 도트 눈
+            pRect(2, -22, 3, 3, '#000');
+
+            // 무기 도트
+            if (u.typeId === 'guard') {
+                pRect(6, -18, 8, 16, '#e2e8f0');
+                pRect(8, -16, 4, 12, '#38bdf8');
+                ctx.strokeRect(6, -18, 8, 16);
+            } else if (u.typeId === 'knight' || u.typeId === 'cavalry') {
+                pRect(10, -22, 4, 16, '#f8fafc');
+                pRect(8, -8, 8, 3, '#fbbf24');
+            } else if (u.typeId === 'archer') {
+                pRect(9, -18, 3, 14, '#b45309');
+                pRect(12, -16, 2, 10, '#f8fafc');
+            } else if (u.typeId === 'mage') {
+                pRect(10, -22, 3, 18, '#78350f');
+                pRect(9, -26, 5, 5, '#e879f9');
+            }
+
+            // 체력바 & 성급 별 표시
+            const hpRatio = Math.max(0, u.hp / u.maxHp);
+            pRect(-10, -35, 20, 4, '#000');
+            pRect(-9, -34, 18 * hpRatio, 2, '#22c55e');
+
+            if (u.star >= 2) {
+                ctx.fillStyle = u.star === 3 ? '#f43f5e' : '#fde047';
+                ctx.font = 'bold 9px DungGeunMo';
+                ctx.textAlign = 'center';
+                ctx.fillText('★'.repeat(u.star), 0, -37);
+            }
+
+            ctx.restore();
+        }
+
+        // 선명한 도트 스타일 몬스터 렌더링
+        function drawPixelMonster(m) {
+            ctx.save();
+            const bob = Math.round(Math.abs(Math.sin(m.walkPhase)) * 3);
+            ctx.translate(Math.round(m.x), Math.round(m.y - bob));
+
+            pRect(-10, bob - 2, 20, 4, 'rgba(0,0,0,0.45)');
+
+            const s = m.isBoss ? 1.9 : 1.0;
+            ctx.scale(s, s);
+
+            // 몸통
+            pRect(-8, -14, 16, 12, m.hitFlash > 0 ? '#fff' : '#7f1d1d');
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-8, -14, 16, 12);
+
+            // 머리
+            pRect(-9, -26, 18, 13, m.hitFlash > 0 ? '#fff' : m.color);
+            ctx.strokeRect(-9, -26, 18, 13);
+
+            // 뾰족 귀 & 뿔
+            pRect(-13, -22, 4, 4, m.color);
+            pRect(9, -22, 4, 4, m.color);
+            if (m.isBoss) {
+                pRect(-8, -31, 4, 5, '#fef08a');
+                pRect(4, -31, 4, 5, '#fef08a');
+            }
+
+            // 노란 눈
+            pRect(-5, -21, 3, 3, '#fef08a');
+
+            // 도끼 무기
+            pRect(-14, -19, 6, 9, '#94a3b8');
+            pRect(-12, -16, 2, 12, '#78350f');
+
+            // 체력바
+            const hpRatio = Math.max(0, m.hp / m.maxHp);
+            pRect(-11, -34, 22, 4, '#000');
+            pRect(-10, -33, 20 * hpRatio, 2, '#ef4444');
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 10. HUD, 상단 층수 트래커, 하단 14칸 영웅 인벤토리 UI 업데이트
+         * ============================================================================
+         */
+        function updateHUD() {
+            document.getElementById('gold-display').innerText = gold;
+            const deployedCount = inventory.filter(h => h.deployed).length;
+            document.getElementById('deployed-count').innerText = deployedCount;
+            document.getElementById('inv-count').innerText = inventory.length;
+            document.getElementById('upg-cost').innerText = upgradeCost;
+            document.getElementById('weapon-lv').innerText = weaponLevel;
+
+            // 합성 버튼 활성화 체크
+            const canMerge = hasMergeableGroup();
+            const mergeBtn = document.getElementById('merge-btn');
+            const mergeBadge = document.getElementById('merge-badge');
+            mergeBtn.disabled = !canMerge;
+            if (canMerge) mergeBadge.classList.remove('hidden');
+            else mergeBadge.classList.add('hidden');
+
+            // 구역 뱃지
+            let zone = DUNGEON_ZONES[0];
+            for (let i = DUNGEON_ZONES.length - 1; i >= 0; i--) {
+                if (floor >= DUNGEON_ZONES[i].minFloor) {
+                    zone = DUNGEON_ZONES[i];
+                    break;
+                }
+            }
+            document.getElementById('zone-badge').innerText = zone.name;
+
+            renderInventoryGrid();
+            updateFloorTracker();
+        }
+
+        function renderInventoryGrid() {
+            const grid = document.getElementById('inventory-grid');
+            grid.innerHTML = '';
+
+            for (let i = 0; i < MAX_INVENTORY; i++) {
+                const slot = document.createElement('button');
+                if (i < inventory.length) {
+                    const h = inventory[i];
+                    const info = HERO_TYPES.find(t => t.id === h.typeId);
+                    const starText = '★'.repeat(h.star);
+                    const starColor = h.star === 3 ? 'text-rose-400' : (h.star === 2 ? 'text-amber-300' : 'text-gray-300');
+
+                    const currentHp = (h.deployed && h.battleEntity) ? Math.max(0, Math.floor(h.battleEntity.hp)) : h.hp;
+                    const hpPct = Math.max(0, Math.min(100, (currentHp / h.maxHp) * 100));
+                    const hpBarColor = hpPct > 50 ? 'bg-emerald-500' : (hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500');
+
+                    slot.className = `inv-slot ${h.deployed ? 'deployed' : ''} shrink-0 w-16 sm:w-[70px] rounded p-1 flex flex-col items-center justify-between h-[72px] sm:h-[76px] relative cursor-pointer hover:brightness-110 transition-all`;
+                    slot.onclick = () => toggleDeploy(h.uid);
+                    slot.title = `${info.name} (${starText}) HP: ${currentHp}/${h.maxHp} - 클릭하여 ${h.deployed ? '출전 해제' : '출전 편성'}`;
+
+                    slot.innerHTML = `
+                        <div class="w-full flex justify-between items-center text-[9px] leading-none">
+                            <span class="font-bold ${starColor}">${starText}</span>
+                            ${h.deployed ? '<span class="bg-emerald-500 text-black font-bold px-1 rounded-[2px]">출전</span>' : ''}
+                        </div>
+                        <div class="text-lg sm:text-xl leading-none">${info.icon}</div>
+                        <div class="text-[10px] text-gray-200 truncate w-full text-center leading-none">${info.name}</div>
+                        <!-- 캐릭터 고유 체력 게이지 -->
+                        <div class="w-full bg-black/90 h-1.5 rounded-[1px] border border-black overflow-hidden mt-0.5">
+                            <div class="${hpBarColor} h-full transition-all duration-150" style="width: ${hpPct}%"></div>
+                        </div>
+                    `;
+                } else {
+                    slot.className = 'inv-slot shrink-0 w-16 sm:w-[70px] rounded h-[72px] sm:h-[76px] flex items-center justify-center text-gray-600 text-xs opacity-50 cursor-default';
+                    slot.disabled = true;
+                    slot.innerText = '+';
+                }
+                grid.appendChild(slot);
+            }
+        }
+
+        function updateFloorTracker() {
+            const tracker = document.getElementById('floor-tracker');
+            tracker.innerHTML = '';
+
+            for (let offset = -2; offset <= 2; offset++) {
+                const f = floor + offset;
+                if (f < 1) continue;
+
+                const span = document.createElement('span');
+                const isBoss = (f % 5 === 0);
+
+                if (offset === 0) {
+                    span.className = 'bg-amber-500 text-black font-bold px-2 py-0.5 rounded text-xs sm:text-sm';
+                    span.innerText = isBoss ? `👹${f}F` : `${f}F`;
+                } else {
+                    span.className = 'text-gray-400 text-xs px-1';
+                    span.innerText = isBoss ? `👹${f}` : `${f}`;
+                }
+                tracker.appendChild(span);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 11. 메인 루프 실행
+         * ============================================================================
+         */
+        function loop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(loop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            renderLottoGrid();
+            updateHUD();
+            lastTime = performance.now();
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>

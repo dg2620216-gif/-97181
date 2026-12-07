@@ -386,11 +386,21 @@
                 this.muted = false;
             }
             init() {
-                if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) this.ctx = new AudioCtx();
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch (e) {}
             }
             tone(freq, type, dur, vol = 0.08, slide = null) {
                 if (this.muted || !this.ctx) return;
                 try {
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
                     const osc = this.ctx.createOscillator();
                     const gain = this.ctx.createGain();
                     osc.type = type;
@@ -642,6 +652,56 @@
                 tabLotto.className = 'pixel-btn bg-[#1e1822] text-gray-300 font-bold py-1.5 rounded text-xs';
                 panelScratch.classList.remove('hidden');
                 panelLotto.classList.add('hidden');
+            } else {
+                tabLotto.className = 'pixel-btn bg-sky-500 text-black font-bold py-1.5 rounded text-xs';
+                tabScratch.className = 'pixel-btn bg-[#1e1822] text-gray-300 font-bold py-1.5 rounded text-xs';
+                panelLotto.classList.remove('hidden');
+                panelScratch.classList.add('hidden');
+            }
+        }
+
+        function resetScratchUI() {
+            activeScratchTicket = null;
+            const scCanvas = document.getElementById('scratchCanvas');
+            if (scCanvas) scCanvas.classList.add('hidden');
+            const statusEl = document.getElementById('scratch-status');
+            if (statusEl) statusEl.innerText = '미구매';
+            const revealBtn = document.getElementById('reveal-scratch-btn');
+            if (revealBtn) revealBtn.disabled = true;
+
+            const slotsEl = document.getElementById('scratch-slots');
+            if (slotsEl) {
+                slotsEl.innerHTML = [1, 2, 3].map(() => `
+                    <div class="bg-amber-200/80 border border-amber-400 rounded py-2 flex flex-col items-center">
+                        <span class="text-2xl">❓</span>
+                        <span class="text-[9px]">대기</span>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function createScratchTicket(isSuper = false) {
+            const pickedHero = HERO_TYPES[Math.floor(Math.random() * HERO_TYPES.length)];
+            let rewardType = 'lose';
+            let star = 1;
+            let goldAmount = 0;
+            let slots = [];
+
+            if (isSuper) {
+                rewardType = 'hero';
+                if (Math.random() < 0.35) {
+                    star = 3;
+                    goldAmount = 120;
+                } else {
+                    star = 2;
+                    goldAmount = 60;
+                }
+                const label = `${'★'.repeat(star)}${pickedHero.name}`;
+                slots = [
+                    { icon: pickedHero.icon, label },
+                    { icon: pickedHero.icon, label },
+                    { icon: pickedHero.icon, label }
+                ];
             } else {
                 // 일반 즉석복권 확률 테이블 (가격 15🪙에 맞춘 균형 조정)
                 // 38% 꽝 | 34% 골드 환급(12~25) | 22% ★1성 영웅 | 6% ★★2성 영웅

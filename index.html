@@ -882,27 +882,73 @@
         function openBossRewardModal() {
             state = 'BOSS_REWARD';
             try { sfx.win(); } catch (e) {}
-            const modal = document.getElementById('boss-reward-modal');
-            if (modal) {
-                modal.classList.remove('hidden');
-                modal.style.setProperty('display', 'flex', 'important');
-                modal.style.flexDirection = 'column';
-                modal.style.alignItems = 'center';
-                modal.style.justifyContent = 'center';
-                modal.style.zIndex = '99999';
-            } else {
-                // 모달 요소를 못 찾을 경우 게임이 멈추지 않도록 즉시 진행
-                state = 'PLAYING';
-            }
+
+            // 기존 모달이 있다면 제거 후 document.body 최상단에 새로 생성하여 CSS/부모 클리핑 충돌 원천 차단
+            const oldModal = document.getElementById('dynamic-boss-modal');
+            if (oldModal) oldModal.remove();
+
+            const origModal = document.getElementById('boss-reward-modal');
+            if (origModal) origModal.remove();
+
+            const modal = document.createElement('div');
+            modal.id = 'dynamic-boss-modal';
+            Object.assign(modal.style, {
+                position: 'fixed',
+                top: '0',
+                left: '0',
+                width: '100vw',
+                height: '100vh',
+                zIndex: '2147483647',
+                backgroundColor: 'rgba(0, 0, 0, 0.88)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px',
+                textAlign: 'center'
+            });
+
+            modal.innerHTML = `
+                <div style="background:#231c29; border:4px solid #fbbf24; border-radius:12px; padding:24px; max-width:540px; width:100%; box-shadow:0 20px 50px rgba(0,0,0,0.9);">
+                    <div style="font-size:36px; margin-bottom:6px;">👑🎁</div>
+                    <h2 style="font-size:22px; font-weight:bold; color:#fbbf24; margin-bottom:6px;">보스 토벌 성공! 전리품 선택</h2>
+                    <p style="font-size:13px; color:#d1d5db; margin-bottom:20px;">심연의 수호자를 쓰러뜨렸습니다. 두 가지 보상 중 하나를 선택하세요!</p>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; width:100%;">
+                        <button type="button" id="btn-reward-lottery" class="pixel-btn bg-gradient-to-b from-amber-500 to-amber-700 hover:brightness-110 text-black p-4 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-yellow-200 cursor-pointer">
+                            <span style="font-size:28px;">🎫✨</span>
+                            <span style="font-weight:bold; font-size:15px; color:#000;">슈퍼 복권 1장 획득</span>
+                            <span style="font-size:11px; color:#451a03; font-weight:bold; background:rgba(254,240,138,0.9); padding:2px 8px; border-radius:4px;">꽝 없음! ★★~★★★ 영웅 확정</span>
+                            <span style="font-size:11px; color:rgba(0,0,0,0.9); line-height:1.35; margin-top:2px;">
+                                보스 전용 황금 스크래치 복권을 즉시 지급받습니다. 대박 골드 및 최고 등급 영웅 노리기!
+                            </span>
+                        </button>
+
+                        <button type="button" id="btn-reward-blessing" class="pixel-btn bg-gradient-to-b from-emerald-700 to-teal-900 hover:brightness-110 text-white p-4 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-emerald-300 cursor-pointer">
+                            <span style="font-size:28px;">⚔️💖</span>
+                            <span style="font-weight:bold; font-size:15px; color:#a7f3d0;">전군 각성 & 완전 회복</span>
+                            <span style="font-size:11px; color:#022c22; font-weight:bold; background:#6ee7b7; padding:2px 8px; border-radius:4px;">체력 100% 회복 + 영구 스탯 UP</span>
+                            <span style="font-size:11px; color:#e5e7eb; line-height:1.35; margin-top:2px;">
+                                보유한 모든 영웅의 체력을 100% 회복하고 최대 체력 +25% 및 무기 강화 +1을 즉시 부여합니다.
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(modal);
+
+            document.getElementById('btn-reward-lottery').onclick = () => selectBossReward('super_lottery');
+            document.getElementById('btn-reward-blessing').onclick = () => selectBossReward('army_blessing');
         }
 
         function selectBossReward(choice) {
             try { sfx.init(); } catch (e) {}
-            const modal = document.getElementById('boss-reward-modal');
-            if (modal) {
-                modal.classList.add('hidden');
-                modal.style.setProperty('display', 'none', 'important');
-            }
+            const dynModal = document.getElementById('dynamic-boss-modal');
+            if (dynModal) dynModal.remove();
+            const origModal = document.getElementById('boss-reward-modal');
+            if (origModal) origModal.remove();
+
             state = 'PLAYING';
             lastTime = performance.now();
 

@@ -880,12 +880,20 @@
         function openBossRewardModal() {
             state = 'BOSS_REWARD';
             sfx.win();
-            document.getElementById('boss-reward-modal').classList.remove('hidden');
+            const modal = document.getElementById('boss-reward-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.style.setProperty('display', 'flex', 'important');
+            }
         }
 
         function selectBossReward(choice) {
             sfx.init();
-            document.getElementById('boss-reward-modal').classList.add('hidden');
+            const modal = document.getElementById('boss-reward-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.setProperty('display', 'none', 'important');
+            }
             state = 'PLAYING';
             lastTime = performance.now();
 

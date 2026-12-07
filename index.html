@@ -300,31 +300,33 @@
                 </div>
 
                 <!-- 보스 격파 보상 선택 모달 (5층, 10층, 15층...) -->
-                <div id="boss-reward-modal" style="display: none; z-index: 9999;" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-50">
-                    <div class="text-3xl mb-1">👑🎁</div>
-                    <h2 class="text-xl sm:text-2xl font-bold text-amber-400 mb-1">보스 토벌 성공! 전리품 선택</h2>
-                    <p class="text-xs sm:text-sm text-gray-300 mb-4">심연의 수호자를 쓰러뜨렸습니다. 두 가지 보상 중 하나를 선택하세요!</p>
+                <div id="boss-reward-modal" style="display: none; position: fixed; inset: 0; z-index: 99999; background-color: rgba(0, 0, 0, 0.88);" class="flex-col items-center justify-center p-4 sm:p-6 text-center">
+                    <div class="bg-[#231c29] border-4 border-amber-400 rounded-xl p-5 sm:p-6 max-w-xl w-full shadow-2xl">
+                        <div class="text-4xl mb-1.5">👑🎁</div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-amber-400 mb-1">보스 토벌 성공! 전리품 선택</h2>
+                        <p class="text-xs sm:text-sm text-gray-300 mb-5">심연의 수호자를 쓰러뜨렸습니다. 두 가지 보상 중 하나를 선택하세요!</p>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
-                        <!-- 선택지 1: 슈퍼 복권 1개 -->
-                        <button onclick="selectBossReward('super_lottery')" class="pixel-btn bg-gradient-to-b from-amber-500 to-amber-700 hover:brightness-110 text-black p-3.5 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-yellow-200">
-                            <span class="text-3xl">🎫✨</span>
-                            <span class="font-bold text-base text-black">슈퍼 복권 1장 획득</span>
-                            <span class="text-xs text-amber-950 font-bold bg-yellow-200/80 px-2 py-0.5 rounded">꽝 없음! ★★~★★★ 영웅 확정</span>
-                            <span class="text-[11px] text-black/90 leading-snug mt-0.5">
-                                보스 전용 황금 스크래치 복권을 즉시 지급받습니다. 대박 골드 및 최고 등급 영웅 노리기!
-                            </span>
-                        </button>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                            <!-- 선택지 1: 슈퍼 복권 1개 -->
+                            <button type="button" onclick="selectBossReward('super_lottery')" class="pixel-btn bg-gradient-to-b from-amber-500 to-amber-700 hover:brightness-110 text-black p-4 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-yellow-200 cursor-pointer">
+                                <span class="text-3xl">🎫✨</span>
+                                <span class="font-bold text-base text-black">슈퍼 복권 1장 획득</span>
+                                <span class="text-xs text-amber-950 font-bold bg-yellow-200/90 px-2 py-0.5 rounded">꽝 없음! ★★~★★★ 영웅 확정</span>
+                                <span class="text-[11px] text-black/90 leading-snug mt-0.5">
+                                    보스 전용 황금 스크래치 복권을 즉시 지급받습니다. 대박 골드 및 최고 등급 영웅 노리기!
+                                </span>
+                            </button>
 
-                        <!-- 선택지 2: 전군 영구 각성 & 완전 회복 -->
-                        <button onclick="selectBossReward('army_blessing')" class="pixel-btn bg-gradient-to-b from-emerald-700 to-teal-900 hover:brightness-110 text-white p-3.5 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-emerald-300">
-                            <span class="text-3xl">⚔️💖</span>
-                            <span class="font-bold text-base text-emerald-200">전군 각성 & 완전 회복</span>
-                            <span class="text-xs text-emerald-950 font-bold bg-emerald-300 px-2 py-0.5 rounded">체력 100% 회복 + 영구 스탯 UP</span>
-                            <span class="text-[11px] text-gray-200 leading-snug mt-0.5">
-                                보유한 모든 영웅의 체력을 100% 회복하고 최대 체력 +25% 및 무기 강화 +1을 즉시 부여합니다.
-                            </span>
-                        </button>
+                            <!-- 선택지 2: 전군 영구 각성 & 완전 회복 -->
+                            <button type="button" onclick="selectBossReward('army_blessing')" class="pixel-btn bg-gradient-to-b from-emerald-700 to-teal-900 hover:brightness-110 text-white p-4 rounded-lg flex flex-col items-center text-center gap-1.5 border-2 border-emerald-300 cursor-pointer">
+                                <span class="text-3xl">⚔️💖</span>
+                                <span class="font-bold text-base text-emerald-200">전군 각성 & 완전 회복</span>
+                                <span class="text-xs text-emerald-950 font-bold bg-emerald-300 px-2 py-0.5 rounded">체력 100% 회복 + 영구 스탯 UP</span>
+                                <span class="text-[11px] text-gray-200 leading-snug mt-0.5">
+                                    보유한 모든 영웅의 체력을 100% 회복하고 최대 체력 +25% 및 무기 강화 +1을 즉시 부여합니다.
+                                </span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -879,21 +881,24 @@
         // --- 보스 격파 보상 선택 처리 ---
         function openBossRewardModal() {
             state = 'BOSS_REWARD';
-            sfx.win();
+            try { sfx.win(); } catch (e) {}
             const modal = document.getElementById('boss-reward-modal');
             if (modal) {
                 modal.classList.remove('hidden');
-                modal.style.setProperty('display', 'flex', 'important');
-                modal.style.setProperty('z-index', '9999', 'important');
+                modal.style.display = 'flex';
+                modal.style.flexDirection = 'column';
+                modal.style.alignItems = 'center';
+                modal.style.justifyContent = 'center';
+                modal.style.zIndex = '99999';
             }
         }
 
         function selectBossReward(choice) {
-            sfx.init();
+            try { sfx.init(); } catch (e) {}
             const modal = document.getElementById('boss-reward-modal');
             if (modal) {
                 modal.classList.add('hidden');
-                modal.style.setProperty('display', 'none', 'important');
+                modal.style.display = 'none';
             }
             state = 'PLAYING';
             lastTime = performance.now();

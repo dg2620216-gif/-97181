@@ -329,7 +329,7 @@
                 </div>
 
                 <!-- 시작 / 게임오버 오버레이 -->
-                <div id="overlay" style="display: flex;" class="absolute inset-0 bg-black/80 flex-col items-center justify-center p-6 text-center z-40">
+                <div id="overlay" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center z-40">
                     <div class="text-4xl mb-2">🎫🎱⚔️</div>
                     <h1 id="overlay-title" class="text-2xl sm:text-3xl font-bold text-amber-400 mb-2">지하 던전 복권 탐험대</h1>
                     <p id="overlay-desc" class="text-xs sm:text-sm text-gray-300 mb-5 max-w-md leading-relaxed">
@@ -530,12 +530,12 @@
             const overlayEl = document.getElementById('overlay');
             if (overlayEl) {
                 overlayEl.classList.add('hidden');
-                overlayEl.style.display = 'none';
+                overlayEl.style.setProperty('display', 'none', 'important');
             }
             const bossModalEl = document.getElementById('boss-reward-modal');
             if (bossModalEl) {
                 bossModalEl.classList.add('hidden');
-                bossModalEl.style.display = 'none';
+                bossModalEl.style.setProperty('display', 'none', 'important');
             }
 
             try { sfx.init(); } catch (e) {}
@@ -1571,7 +1571,7 @@
             document.getElementById('start-btn').innerText = '다시 도전하기';
             const overlayEl = document.getElementById('overlay');
             overlayEl.classList.remove('hidden');
-            overlayEl.style.display = 'flex';
+            overlayEl.style.setProperty('display', 'flex', 'important');
         }
 
         /**
